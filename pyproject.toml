@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "local-rag"
+version = "0.1.0"
+description = "A fully local Retrieval‑Augmented Generation pipeline with RAGAS evaluation"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "uvicorn[standard]",
+    "httpx",
+    "psycopg2-binary",
+    "pgvector",
+    "sentence-transformers",
+    "docling",
+    "pypdf",
+    "ragas",
+    "click"
+]

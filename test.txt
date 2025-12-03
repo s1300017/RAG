@@ -1,0 +1,4 @@
+hello world
+
+
+ LangChain-SynData-RAG-Eval を真似る（LangChain + ローカル日本語 LLM）

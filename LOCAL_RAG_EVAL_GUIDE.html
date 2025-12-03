@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>ローカル RAG 評価システム 実行手順</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      margin: 16px;
+      background-color: #f7f7f7;
+      color: #222;
+      line-height: 1.6;
+    }
+    h1 {
+      font-size: 1.6rem;
+      margin-bottom: 0.5rem;
+    }
+    h2 {
+      font-size: 1.2rem;
+      margin-top: 1.8rem;
+      margin-bottom: 0.5rem;
+    }
+    h3 {
+      font-size: 1.05rem;
+      margin-top: 1.2rem;
+      margin-bottom: 0.4rem;
+    }
+    code {
+      font-family: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      font-size: 0.9rem;
+    }
+    pre {
+      background: #1e1e1e;
+      color: #f5f5f5;
+      padding: 10px 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-size: 0.9rem;
+    }
+    .card {
+      background: #fff;
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    ul {
+      padding-left: 1.4rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>ローカル RAG 評価システム 実行手順</h1>
+  <p>
+    このページは、現在のリポジトリで構築したローカル RAG / 評価システムを動かすための一連のコマンドをまとめたものです。
+  </p>
+
+  <div class="card">
+    <h2>0. 前提条件</h2>
+    <ul>
+      <li>macOS 上で作業していること</li>
+      <li>リポジトリルートが <code>~/Desktop/RAG</code> であること</li>
+      <li>Python 3.11 と Docker / Docker Compose がインストール済み</li>
+      <li><code>.venv311</code> 仮想環境と依存パッケージがセットアップ済み</li>
+    </ul>
+    <p>仮想環境をまだ作成していない場合:</p>
+    <pre><code>cd ~/Desktop/RAG
+python3.11 -m venv .venv311
+source .venv311/bin/activate
+pip install -r requirements.txt</code></pre>
+    <p>以降の作業前に、毎回仮想環境を有効化します:</p>
+    <pre><code>cd ~/Desktop/RAG
+source .venv311/bin/activate</code></pre>
+  </div>
+
+  <div class="card">
+    <h2>1. Docker サービス群の起動</h2>
+    <p>RAG パイプライン用のコンテナ群 (PostgreSQL + Embedding + LLM + Reranker) を起動します。</p>
+    <pre><code>cd ~/Desktop/RAG
+
+docker compose up -d
+
+docker compose ps  # 状態確認 (任意)</code></pre>
+    <p>主なポート:</p>
+    <ul>
+      <li>Embedding: <code>http://localhost:8001</code></li>
+      <li>LLM: <code>http://localhost:8002</code></li>
+      <li>Reranker: <code>http://localhost:8003</code></li>
+      <li>PostgreSQL + pgvector: <code>localhost:5433</code></li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>2. 評価用データセットの自動生成 (eval_dataset.json)</h2>
+    <p>
+      <code>docs/</code> 配下の PDF / テキストから、日本語の質問と ground_truth を自動生成して
+      <code>eval_dataset.json</code> を作成します。
+    </p>
+    <pre><code>cd ~/Desktop/RAG
+source .venv311/bin/activate
+
+# docs/* を対象に eval_dataset.json を生成
+python -m src.generate_eval_dataset
+
+# 明示的に PDF を指定する場合の例
+# python -m src.generate_eval_dataset docs/s1300017.pdf</code></pre>
+    <p>出力:</p>
+    <ul>
+      <li><code>eval_dataset.json</code> : 評価用の Q &amp; ground_truth の配列</li>
+    </ul>
+    <p>
+      PDF 由来のエントリでは、<code>generate_pdf_qa_from_chunk</code> により、
+      質問 (PDF チャンクに基づく日本語質問) と ground_truth (日本語回答 or 日本語要約) が自動生成されます。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>3. 単発の RAG + RAGAS 評価 (デバッグ用途)</h2>
+    <p>1件分の QA ペアに対して RAG パイプラインを通し、RAGAS 指標を計算します。</p>
+    <pre><code>cd ~/Desktop/RAG
+source .venv311/bin/activate
+
+python -m src.run_single_eval</code></pre>
+    <p>標準出力に以下が表示されます:</p>
+    <ul>
+      <li><code>Question</code> / <code>Ground Truth</code></li>
+      <li><code>Generated Answer</code> (RAG の回答)</li>
+      <li>RAGAS の各種スコア (一部 NaN の可能性あり)</li>
+    </ul>
+    <p>
+      ※ 評価用 LLM (RAGAS 内部で使用) は GPT 系モデルを前提としており、ローカル LLM のみだと
+      OutputParser エラーにより NaN が多く出る場合があります。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>4. ローカル埋め込みベース評価の実行</h2>
+    <p>
+      RAGAS ではなく、埋め込み類似度ベースで RAG の品質をローカル評価するスクリプトを実行します。
+    </p>
+    <pre><code>cd ~/Desktop/RAG
+source .venv311/bin/activate
+
+python -m src.run_local_eval</code></pre>
+    <p>出力:</p>
+    <ul>
+      <li><code>local_eval_results.json</code> : summary + items (機械可読)</li>
+      <li><code>local_eval_report.md</code> : 平均値・中央値・ヒストグラムなどの Markdown レポート</li>
+    </ul>
+    <p>主なメトリクス (0〜1 程度のコサイン類似度):</p>
+    <ul>
+      <li><code>answer_ground_truth_similarity</code> : 回答 vs ground_truth</li>
+      <li><code>answer_context_max_similarity</code>, <code>answer_context_avg_similarity</code> : 回答 vs コンテキスト群</li>
+      <li><code>ground_truth_context_max_similarity</code>, <code>ground_truth_context_avg_similarity</code> : ground_truth vs コンテキスト群</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>5. ローカル評価結果のグラフ表示 (HTML ダッシュボード)</h2>
+    <p>
+      <code>local_eval_results.json</code> を読み込み、Chart.js を用いた簡易ダッシュボード HTML を生成します。
+    </p>
+    <pre><code>cd ~/Desktop/RAG
+source .venv311/bin/activate
+
+python -m src.generate_local_eval_dashboard</code></pre>
+    <p>出力:</p>
+    <ul>
+      <li><code>local_eval_dashboard.html</code></li>
+    </ul>
+    <p>
+      生成されたファイルをブラウザで開くと、メトリクス平均値の棒グラフや
+      <code>answer_ground_truth_similarity</code> のヒストグラムなどが表示されます。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>6. (オプション) RAGAS による一括評価</h2>
+    <p>
+      評価用 LLM に GPT 系モデルを用いる前提で、RAGAS の代表的メトリクスをまとめて計算します。
+    </p>
+    <pre><code>cd ~/Desktop/RAG
+source .venv311/bin/activate
+
+python -m src.run_ragas</code></pre>
+    <p>出力:</p>
+    <ul>
+      <li>標準出力に各メトリクスの平均値</li>
+      <li><code>ragas_report.md</code></li>
+    </ul>
+    <p>
+      ※ ローカル LLM のみで実行すると、内部プロンプト (<code>fix_output_format</code> など) の出力形式が崩れ、
+      OutputParser エラーにより NaN が発生しやすくなります。評価専用 LLM を GPT-OSS / OpenAI 等に切り替えることを推奨します。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>7. 一連の流れまとめ</h2>
+    <h3>Step 1: venv 有効化 + Docker 起動</h3>
+    <pre><code>cd ~/Desktop/RAG
+source .venv311/bin/activate
+docker compose up -d</code></pre>
+
+    <h3>Step 2: 評価用データセットを生成</h3>
+    <pre><code>python -m src.generate_eval_dataset</code></pre>
+
+    <h3>Step 3: ローカル埋め込みベース評価を実行</h3>
+    <pre><code>python -m src.run_local_eval</code></pre>
+
+    <h3>Step 4: 評価結果のグラフを生成してブラウザで確認</h3>
+    <pre><code>python -m src.generate_local_eval_dashboard
+# 生成された local_eval_dashboard.html をブラウザで開く</code></pre>
+
+    <h3>Step 5: 必要に応じて詳細評価 (任意)</h3>
+    <pre><code>python -m src.run_single_eval
+python -m src.run_ragas   # 評価用 LLM を GPT 系に切り替えた場合</code></pre>
+  </div>
+</body>
+</html>

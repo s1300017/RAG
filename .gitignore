@@ -1,0 +1,33 @@
+# Python bytecode / cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+.venv311/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Test / coverage (予防的に)
+.coverage
+htmlcov/
+.pytest_cache/
+
+# RAG eval artifacts (自動生成物)
+eval_dataset*.json
+ragas_report.md
+local_eval_report.md
+local_eval_results.json
+local_eval_dashboard.html
+
+# その他一時ファイル
+*.swp
+*.swo
+*.tmp
+*.log
+docs/s1300017.pdf
+models/ELYZA-japanese-Llama-2-7b-instruct-q4_0.gguf
+models/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf

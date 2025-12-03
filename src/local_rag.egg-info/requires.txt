@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+httpx
+psycopg2-binary
+pgvector
+sentence-transformers
+docling
+pypdf
+ragas
+click
